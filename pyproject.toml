@@ -20,6 +20,7 @@ documentation = "https://github.com/AlexiDN/openstoreplugin/wiki"
 python = ">=3.10"
 pydantic = "^2.11.4"
 jinja2 = "^3.1.6"
+docker = "^7.1.0"
 
 [tool.poetry.group.lint.dependencies]
 ruff = "^0.11.9"
