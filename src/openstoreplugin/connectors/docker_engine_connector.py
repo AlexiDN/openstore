@@ -13,6 +13,10 @@ class DockerEngineConnector:
         self.client = from_env()
         self.user = user
 
+    def get_api_version(self) -> str:
+        """Return the docker API Version or 'Unknown' if it does not exist"""
+        return self.client.version().get("ApiVersion", "Unknown")
+
     def get_container_from_hostname(self, container_hostname: str, allow_failure: bool = False) -> Container:
         """Return the container associated to the hostname given or raise an error if it is not found"""
         for container in self.client.containers.list():
@@ -57,22 +61,23 @@ class DockerEngineConnector:
         except NotFound as err:
             msg = f"Can't deploy container {options.name} since the network {options.network} does not exist."
             raise RuntimeError(msg) from err
-        container: Container = self.client.containers.run(
-            detach=True, **options.model_dump(mode="json", exclude_unset=True)
-        )
+        data = options.to_docker(self.get_api_version())
+        container: Container = self.client.containers.run(detach=True, **data)
         return container.name
 
-    def remove_container(self, container_name: str) -> None:
+    def remove_container(self, container_name: str, force: bool = True) -> None:
         """Remove a container from docker"""
+        if force:
+            self.stop_container(container_name)
         return self.get_container_from_name(container_name).remove()
 
     def start_container(self, container_name: str) -> None:
         """Start an already created container"""
         return self.get_container_from_name(container_name).start()
 
-    def stop_container(self, container_name: str) -> None:
+    def stop_container(self, container_name: str, timeout: int = 10) -> None:
         """Stop the container without removing it"""
-        return self.get_container_from_name(container_name).stop()
+        return self.get_container_from_name(container_name).stop(timeout=timeout)
 
     def create_network(self, network_options: DockerNetworkOptions) -> str:
         """Create a docker network"""
