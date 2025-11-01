@@ -1,5 +1,6 @@
 from types import SimpleNamespace
-from typing import Any, Callable, Literal, Optional
+from typing import Any, Literal
+from collections.abc import Callable
 from pydantic import BaseModel, Field
 
 
@@ -29,7 +30,7 @@ class BaseConfig(BaseModel):
         exclude_none: bool = False,
         round_trip: bool = False,
         warnings: bool = True,
-        fallback: Optional[Callable] = None,
+        fallback: Callable | None = None,
         serialize_as_any: bool = False,
         interpolate: bool = True,
     ) -> dict[str, Any]:

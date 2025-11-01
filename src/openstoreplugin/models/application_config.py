@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 from pydantic import Field
 
 from openstoreplugin.models.base_model import BaseConfig
@@ -8,7 +8,7 @@ from openstoreplugin.models.docker import DockerContainerOptions, DockerNetworkO
 
 class DockerConfig(BaseConfig):
     container_options: DockerContainerOptions = Field(title="Options for the docker container")
-    network_options: Optional[DockerNetworkOptions] = Field(
+    network_options: DockerNetworkOptions | None = Field(
         None, title="Options for the docker network used by the container if it does not already exist "
     )
 

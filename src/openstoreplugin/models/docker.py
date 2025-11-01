@@ -1,7 +1,7 @@
 from fnmatch import fnmatch
 from pathlib import Path
 import shutil
-from typing import Any, Literal, Optional, Self
+from typing import Any, Literal, Self
 from pydantic import (
     Field,
     FieldSerializationInfo,
@@ -16,7 +16,7 @@ from docker.types.networks import EndpointConfig
 
 class IPAMPool(BaseConfig):
     subnet: str = Field(description="Subnet in CIDR format (e.g. '172.28.0.0/16')")
-    gateway: Optional[str] = Field(None, description="Gateway address within the subnet")
+    gateway: str | None = Field(None, description="Gateway address within the subnet")
 
 
 class IPAMConfig(BaseConfig):
@@ -25,10 +25,10 @@ class IPAMConfig(BaseConfig):
 
 class DockerNetworkOptions(BaseConfig):
     name: str = Field(description="Name of the network")
-    driver: Optional[str] = Field(None, description="Name of the driver used to create the network")
+    driver: str | None = Field(None, description="Name of the driver used to create the network")
     internal: bool = Field(False, description="Restrict external access to the network.")
-    check_duplicate: Optional[bool] = Field(None, description="Request daemon to check for networks with same name.")
-    ipam: Optional[IPAMConfig] = Field(None, description="IPAM configuration for the network")
+    check_duplicate: bool | None = Field(None, description="Request daemon to check for networks with same name.")
+    ipam: IPAMConfig | None = Field(None, description="IPAM configuration for the network")
 
 
 # CONTAINERS
@@ -37,14 +37,14 @@ class DockerNetworkOptions(BaseConfig):
 class DockerVolume(BaseConfig):
     host_path: str = Field(description="Path of the volume on the host")
     container_path: str = Field(description="Path of the volume on the container")
-    mode: Optional[Literal["ro", "rw"]] = Field(None, description="Mode of the mount (rw or ro)")
-    type: Optional[Literal["dir", "file"]] = Field(None, description="Type of mount (dir or file)")
-    removable_globs: Optional[list[str] | bool] = Field(
+    mode: Literal["ro", "rw"] | None = Field(None, description="Mode of the mount (rw or ro)")
+    type: Literal["dir", "file"] | None = Field(None, description="Type of mount (dir or file)")
+    removable_globs: list[str] | bool | None = Field(
         None,
         description="The globs of files that are removable during uninstall operation. \
             Can be True to specify that all the volume is deletable. It will be ignored if content is not None",
     )
-    content: Optional[str] = Field(None, description="Content of the file if the volume is a file")
+    content: str | None = Field(None, description="Content of the file if the volume is a file")
 
     @model_validator(mode="after")
     def validate_model(self) -> Self:
@@ -115,7 +115,7 @@ class DockerVolume(BaseConfig):
 
 class EndpointConfiguration(BaseConfig):
     ipv4_address: str = Field(description="Custom IPv4 address for the container")
-    ipv6_address: Optional[str] = Field(None, description="Custom IPv6 address for the container")
+    ipv6_address: str | None = Field(None, description="Custom IPv6 address for the container")
 
     def to_docker(self, api_version: str) -> EndpointConfig:
         """Convert to EndpointConfig model from docker.types.networks"""
@@ -132,15 +132,15 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
     hostname: str = Field(description="Hostname for the container")
     image: str = Field(description="The image to run")
     network: str = Field(description="Name of the network this container will be connected to at creation time")
-    networking_config: Optional[dict[str, EndpointConfiguration]] = Field(
+    networking_config: dict[str, EndpointConfiguration] | None = Field(
         None,
         description="Dictionary of EndpointConfig objects for each container network. \
             The key is the name of the network. Defaults to None.Used in conjuction with network.",
     )
-    restart_policy: Optional[RestartPolicy] = Field(None, description="Restart the container when it exits.")
-    command: Optional[str | list[str]] = Field(None, description="The command to run in the container")
-    entrypoint: Optional[str | list[str]] = Field(None, description="The entrypoint for the container")
-    ports: Optional[dict[int | str, int | list[int], tuple[str, int]]] = Field(
+    restart_policy: RestartPolicy | None = Field(None, description="Restart the container when it exits.")
+    command: str | list[str] | None = Field(None, description="The command to run in the container")
+    entrypoint: str | list[str] | None = Field(None, description="The entrypoint for the container")
+    ports: dict[int | str, int | list[int], tuple[str, int]] | None = Field(
         None,
         description="Ports to bind inside the container.\n\
         The keys of the dictionary are the ports to bind inside the container,\
@@ -150,17 +150,17 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
         [],
         description="A list of volumes mounted inside the container.",
     )
-    environment: Optional[list[str] | dict[str, str]] = Field(
+    environment: list[str] | dict[str, str] | None = Field(
         None, description="Environment variables to set inside the container"
     )
-    labels: Optional[dict[str, str] | list[str]] = Field(None, description="The labels of the container")
-    user: Optional[str | int] = Field(None, description="Username or UID to run commands as inside the container.")
+    labels: dict[str, str] | list[str] | None = Field(None, description="The labels of the container")
+    user: str | int | None = Field(None, description="Username or UID to run commands as inside the container.")
     privileged: bool = Field(False, description="Give extended privileges to this container.")
 
     @field_serializer("networking_config", when_used="json")
     @staticmethod
     def serialize_networking_config(
-        networking_config: Optional[dict[str, EndpointConfiguration]],
+        networking_config: dict[str, EndpointConfiguration] | None,
         info: FieldSerializationInfo,
     ) -> EndpointConfig | None:  # Optional[dict[str, EndpointConfiguration]]:
         """Serialize networking_config"""
@@ -172,7 +172,7 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
     @field_serializer("volumes", when_used="json")
     @staticmethod
     def serialize_volumes(
-        volumes: Optional[list[DockerVolume]],
+        volumes: list[DockerVolume] | None,
         info: FieldSerializationInfo,
     ) -> list[str] | None:
         """Serialize volumes"""
