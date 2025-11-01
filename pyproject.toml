@@ -8,16 +8,15 @@ readme = "README.md"
 description = "A library to base your controller plugins for Open Store"
 authors = [{name="Alexi Desvignes Nouvel"}]
 keywords = [ "open", "openstore","store","openstoreplugin","plugin" ]
+requires-python=">=3.10"
+dynamic=["dependencies"]
 
 [project.urls]
 repository = "https://github.com/AlexiDN/openstoreplugin"
 documentation = "https://github.com/AlexiDN/openstoreplugin/wiki"
 
-
-
 # Common dependencies
 [tool.poetry.dependencies]
-python = ">=3.10"
 pydantic = "^2.11.4"
 docker = "^7.1.0"
 
