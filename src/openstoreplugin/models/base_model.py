@@ -56,7 +56,6 @@ class BaseConfig(BaseModel):
             fallback=fallback,
             serialize_as_any=serialize_as_any,
         )
-        test = self._config
         if interpolate:
             return BaseConfig._recursive_interpolate(data, SimpleNamespace(**self._config))
         return data

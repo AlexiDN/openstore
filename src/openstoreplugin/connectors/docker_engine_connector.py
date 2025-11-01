@@ -75,7 +75,7 @@ class DockerEngineConnector:
         """Start an already created container"""
         return self.get_container_from_name(container_name).start()
 
-    def stop_container(self, container_name: str, timeout: int = 10) -> None:
+    def stop_container(self, container_name: str, timeout: int = 60) -> None:
         """Stop the container without removing it"""
         return self.get_container_from_name(container_name).stop(timeout=timeout)
 

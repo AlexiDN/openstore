@@ -1,45 +1,55 @@
-from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from pydantic import BaseModel
-from .models.store_config import OpenStoreConfigModel
-from .models.application_config import ApplicationConfiguration
-from .enums import TaskResponse, TaskStatus
-from .connectors import DockerEngineConnector
+from openstoreplugin.controller_tasks_args import CONTROLLER_DEFAULT_TASKS
+from openstoreplugin.models.controller_task import ControllerTask
 
-
-class ArgInfo(BaseModel):
-    type: type
-    description: str
+from openstoreplugin.models.store_config import OpenStoreConfigModel
+from openstoreplugin.models.application_config import ApplicationConfiguration
+from openstoreplugin.enums import TaskResponse, TaskStatus
+from openstoreplugin.connectors import DockerEngineConnector
 
 
 class ControllerPlugin:
     application_config: ApplicationConfiguration
     docker_connector: DockerEngineConnector
-    task_mapping: dict[str, tuple[str, BaseModel | None]]
+    tasks: dict[str, ControllerTask]
     store_config: OpenStoreConfigModel
 
-    def __init__(self, application_config: ApplicationConfiguration, store_config: OpenStoreConfigModel) -> None:
+    def __init__(
+        self,
+        application_config: ApplicationConfiguration,
+        store_config: OpenStoreConfigModel,
+    ) -> None:
         self.application_config = application_config
         self.application_config.set_store_config(store_config)
         self.docker_connector = DockerEngineConnector()
         self.store_config = store_config
-        self.task_mapping: dict[str, tuple[Callable, dict[str, ArgInfo]]] = {
-            "install": (self.install,),
-            "uninstall": (
-                self.uninstall,
-                {"cleanup_volumes": ArgInfo(type=bool, description="Cleanup the application files")},
-            ),
-        }
+        # create task mapping after verifying method exist
+        # TODO also verify args and make it better to declaire tasks using decorator @tasks to prefill arg of __init__
+        for task in CONTROLLER_DEFAULT_TASKS:
+            if not hasattr(self, task.controller_method.name):
+                msg = f"{self.__class__.__name__} does not have method \
+                    {task.controller_method.name} required for task {task.name}"
+                raise ValueError(msg)
+        self.tasks = {task.name: task for task in CONTROLLER_DEFAULT_TASKS}
 
     def execute_task(self, task: str, **kwargs: dict[str, Any]) -> TaskResponse:
-        """Execute a task using the task_mapping of the instance.
+        """Execute a task using the tasks mapping of the instance.
         Return the TaskResponse return by the method called
         """
-        method, _description = self.task_mapping.get(task)
-        if method:
+        # verify task exist
+        if task in self.tasks:
+            method_info = self.tasks.get(task).controller_method
+            method_args = {arg.name: arg for arg in method_info.args}
+            # verify task arguments
+            for arg, value in kwargs.items():
+                if arg not in method_args or not isinstance(value, method_args[arg].type_):
+                    msg = f"Arg {arg} does not match any arguments avalaible for task {task}.\
+                        Available args: {method_args.keys()}"
+                    raise ValueError(msg)
+            # extract method
+            method = getattr(self, method_info.name)
             try:
-                # TODO add kwargs verification using task_mapping
                 return method(**kwargs) or TaskResponse(status=TaskStatus.SUCCESS)
             except Exception as err:
                 return TaskResponse(
@@ -48,6 +58,10 @@ class ControllerPlugin:
                 )
         msg = f"Task {task} does not exist."
         raise RuntimeError(msg)
+
+    # ================
+    # Default tasks
+    # ================
 
     def install(self) -> None:
         """Install the application"""
@@ -60,7 +74,6 @@ class ControllerPlugin:
         for docker_config in self.application_config.docker_configs:
             for volume in docker_config.container_options.volumes:
                 volume.create_on_host()
-        pass
 
     def delete_bind_mounts(self) -> None:
         """Delete all bind mounts for the application"""

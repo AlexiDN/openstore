@@ -1,6 +1,7 @@
 from typing import Any, Optional
 from pydantic import Field
-from .base_model import BaseConfig
+
+from openstoreplugin.models.base_model import BaseConfig
 
 from openstoreplugin.models.docker import DockerContainerOptions, DockerNetworkOptions
 

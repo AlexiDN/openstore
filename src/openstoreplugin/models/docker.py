@@ -8,7 +8,7 @@ from pydantic import (
     field_serializer,
     model_validator,
 )
-from .base_model import BaseConfig
+from openstoreplugin.models.base_model import BaseConfig
 from docker.types.networks import EndpointConfig
 
 # NETWORKS
@@ -178,8 +178,7 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
         """Serialize volumes"""
         if volumes and isinstance(info.context, dict) and info.context.get("api_version"):
             return [volume.to_docker() for volume in volumes]
-        data = [volume.model_dump(**info.__dict__) for volume in volumes]
-        return data
+        return [volume.model_dump(**info.__dict__) for volume in volumes]
 
     def to_docker(self, api_version: str) -> dict[str, Any]:
         """Dump the model to be compatible with docker client.containers.run() command"""
