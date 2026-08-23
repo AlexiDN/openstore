@@ -1,12 +1,16 @@
 from fnmatch import fnmatch
+import os
 from pathlib import Path
 import shutil
-from typing import Any, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 from pydantic import (
     Field,
     FieldSerializationInfo,
+    ValidationInfo,
+    computed_field,
     field_serializer,
     model_validator,
+    field_validator,
 )
 from openstoreplugin.models.base_model import BaseConfig
 from docker.types.networks import EndpointConfig
@@ -35,6 +39,8 @@ class DockerNetworkOptions(BaseConfig):
 
 
 class DockerVolume(BaseConfig):
+    NO_INTERPOLATE_FIELDS: ClassVar[set[str]] = {"content"}
+
     host_path: str = Field(description="Path of the volume on the host")
     container_path: str = Field(description="Path of the volume on the container")
     mode: Literal["ro", "rw"] | None = Field(None, description="Mode of the mount (rw or ro)")
@@ -45,6 +51,20 @@ class DockerVolume(BaseConfig):
             Can be True to specify that all the volume is deletable. It will be ignored if content is not None",
     )
     content: str | None = Field(None, description="Content of the file if the volume is a file")
+    engine: Literal["jinja"] | None = Field(
+        None,
+        description="Engine used to interpret the content field. None writes the content verbatim.",
+    )
+    permissions: str | None = Field(
+        None,
+        description="Unix permission bits to chmod the file/dir to after creation (e.g. '0755').",
+    )
+    owner: str | None = Field(
+        None,
+        description="Owner to chown the file/dir to after creation, as 'uid' or 'uid:gid' "
+        "(e.g. '33:33' for www-data). Needed when the container runs as a non-root user "
+        "and the host process creating the volume (often root) would otherwise own it.",
+    )
 
     @model_validator(mode="after")
     def validate_model(self) -> Self:
@@ -58,6 +78,17 @@ class DockerVolume(BaseConfig):
                 raise ValueError("Volume can't hold content if its type is directory")
         return self
 
+    def _chown(self, path: Path) -> None:
+        if self.owner is not None:
+            uid_str, _, gid_str = self.owner.partition(":")
+            os.chown(path, int(uid_str), int(gid_str) if gid_str else -1)
+        elif "SUDO_UID" in os.environ:
+            # No explicit owner requested: hand the file back to the invoking
+            # (non-root) user instead of leaving it root-owned, so it stays
+            # readable/removable without sudo. Only kicks in when actually
+            # run via sudo (SUDO_UID/GID are set by sudo itself).
+            os.chown(path, int(os.environ["SUDO_UID"]), int(os.environ.get("SUDO_GID", os.environ["SUDO_UID"])))
+
     def create_on_host(self) -> None:
         """Create the volume on host.
         If there is content -> Create parent directories and file with content
@@ -68,9 +99,16 @@ class DockerVolume(BaseConfig):
             path = Path(self.host_path)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(self.content, encoding="utf-8")
+            if self.permissions is not None:
+                path.chmod(int(self.permissions, 8))
+            self._chown(path)
         # if volume is a directory
         elif self.get_type() == "dir":
-            Path(self.host_path).mkdir(parents=True, exist_ok=True)
+            path = Path(self.host_path)
+            path.mkdir(parents=True, exist_ok=True)
+            if self.permissions is not None:
+                path.chmod(int(self.permissions, 8))
+            self._chown(path)
 
     def remove_from_host(self) -> None:
         """Remove all files and subdirectories of the volumes neccessary depending on self.removable_globs.
@@ -127,10 +165,45 @@ class RestartPolicy(BaseConfig):
     MaximumRetryCount: int = Field(ge=0, description="Maximum number of retry before stoping the container")
 
 
+class HealthCheckOptions(BaseConfig):
+    test: str | list[str] = Field(
+        default_factory=list,
+        description="Command(s) to execute for healthcheck or ['NONE'] to disable.",
+        examples=[["CMD", "args..."], ["CMD-SHELL", "command to run in the system's default shell."]],
+    )
+    interval: int | None = Field(None, description="Nanoseconds between checks.")
+    retries: int | None = Field(None, description="Number of retries before container is marked unhealthy.", ge=1)
+    timeout: int | None = Field(None, description="Nanoseconds before the check times out.")
+    start_period: int | None = Field(
+        None, description="Optional startup period before the first health check in nanoseconds."
+    )
+
+    @field_validator("interval", "timeout", "start_period", mode="after")
+    @classmethod
+    def _validate_healthcheck(cls, v: int | None, info: ValidationInfo) -> int | None:
+        min_time_ns = 1_000_000
+        if v is not None and v != 0 and v < min_time_ns:
+            msg = f"{info.field_name} must be 0 or at least {min_time_ns} (nanoseconds)"
+            raise ValueError(msg)
+        return v
+
+
 class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
     name: str = Field(description="The name for this container")
     hostname: str = Field(description="Hostname for the container")
     image: str = Field(description="The image to run")
+    cpus: float | None = Field(None, description="Fractional CPU count (e.g., 0.5, 1, 2.5).")
+    mem_limit: float | int | str | None = Field(
+        None, description="Memory limit. Bytes is the default unit if not specified."
+    )
+    cpu_period: int = Field(100_000, description="The length of a CPU period in microseconds.")
+
+    @computed_field(exclude_if=lambda v: v == 0)
+    @property
+    def cpu_quota(self) -> int:
+        """Microseconds of CPU time that the container can get in a CPU period."""
+        return int(self.cpus * self.cpu_period) if self.cpus else 0
+
     network: str = Field(description="Name of the network this container will be connected to at creation time")
     networking_config: dict[str, EndpointConfiguration] | None = Field(
         None,
@@ -147,14 +220,18 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
         either as an integer or a string in the form port/protocol, where the protocol is either tcp, udp, or sctp.",
     )
     volumes: list[DockerVolume] = Field(
-        [],
+        default_factory=list,
         description="A list of volumes mounted inside the container.",
+    )
+    volumes_from: list[str] = Field(
+        default_factory=list, description="List of container names or IDs to get volumes from."
     )
     environment: list[str] | dict[str, str] | None = Field(
         None, description="Environment variables to set inside the container"
     )
     labels: dict[str, str] | list[str] | None = Field(None, description="The labels of the container")
     user: str | int | None = Field(None, description="Username or UID to run commands as inside the container.")
+    healthcheck: HealthCheckOptions | None = Field(None, description="Healthcheck configuration for the container.")
     privileged: bool = Field(False, description="Give extended privileges to this container.")
 
     @field_serializer("networking_config", when_used="json")
@@ -165,7 +242,7 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
     ) -> EndpointConfig | None:  # Optional[dict[str, EndpointConfiguration]]:
         """Serialize networking_config"""
         if networking_config and isinstance(info.context, dict) and info.context.get("api_version"):
-            api_version = info.context.get("docker", "no_version")
+            api_version = info.context.get("api_version", "no_version")
             return {key: value.to_docker(api_version) for key, value in networking_config.items()}
         return {key: value.model_dump(**info.__dict__) for key, value in networking_config.items()}
 
@@ -181,5 +258,9 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
         return [volume.model_dump(**info.__dict__) for volume in volumes]
 
     def to_docker(self, api_version: str) -> dict[str, Any]:
-        """Dump the model to be compatible with docker client.containers.run() command"""
-        return self.model_dump(mode="json", exclude_unset=True, context={"api_version": api_version})
+        """Dump the model to be compatible with docker client.containers.run() command
+        Excludes the user-supplied `cpus` field because Docker expects `cpu_quota` instead.
+        """
+        return super().model_dump(
+            mode="json", exclude_unset=True, context={"api_version": api_version}, exclude={"cpus"}
+        )
