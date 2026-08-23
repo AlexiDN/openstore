@@ -3,7 +3,7 @@ packages = [{ include = "openstoreplugin", from = "src" }]
 
 [project]
 name = "openstoreplugin"
-version = "0.0.1"
+version = "0.1.0"
 readme = "README.md"
 description = "A library to base your controller plugins for Open Store"
 authors = [{name="Alexi Desvignes Nouvel"}]
@@ -17,24 +17,34 @@ documentation = "https://github.com/AlexiDN/openstoreplugin/wiki"
 
 # Common dependencies
 [tool.poetry.dependencies]
-pydantic = "^2.11.4"
+pydantic = "^2.13.4"
 docker = "^7.1.0"
+email-validator = "^2.3.0"
+authentik-client = "2026.5.6"
+jinja2 = "^3.1.6"
 
 [tool.poetry.group.lint.dependencies]
-ruff = "^0.11.9"
+ruff = "*"
+pre-commit = "*"
 
 [tool.poetry.group.test.dependencies]
 pytest = "^8.4.1"
+pytest-cov = "^6.0.0"
 
 [tool.pytest.ini_options]
-addopts = "-ra -q"
+addopts = "-ra -q --cov=openstoreplugin --cov-report=term-missing --cov-report=xml"
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+log_cli = true
+log_cli_level = "INFO"
+
+[tool.coverage.run]
+source = ["src/openstoreplugin"]
 
 [tool.ruff]
 src = ["src"]
-exclude = [".cache"]
-extend-exclude = []
+exclude = [".cache","tests"]
+extend-exclude = ["tests"]
 line-length = 120
 indent-width = 4
 

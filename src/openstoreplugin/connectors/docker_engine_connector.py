@@ -3,19 +3,24 @@ from docker.errors import NotFound
 from docker.models.containers import Container, ExecResult
 from docker.models.networks import Network
 
-from openstoreplugin.models.docker import DockerContainerOptions, DockerNetworkOptions
+from openstoreplugin.models.docker import DockerContainerOptions, DockerNetworkOptions, DockerContainerInspect
 
 
 class DockerEngineConnector:
     user: str
 
-    def __init__(self, user: str = "root") -> None:
+    def __init__(self, user: str = "root", timeout: int = 60) -> None:
         self.client = from_env()
         self.user = user
+        self.timeout = timeout
 
     def get_api_version(self) -> str:
         """Return the docker API Version or 'Unknown' if it does not exist"""
         return self.client.version().get("ApiVersion", "Unknown")
+
+    def inspect_container(self, container_name: str) -> DockerContainerInspect:
+        """Inspect a container. Similar to 'docker inspect' command"""
+        return DockerContainerInspect.model_validate(self.client.api.inspect_container(container_name), by_alias=True)
 
     def get_container_from_hostname(self, container_hostname: str, allow_failure: bool = False) -> Container:
         """Return the container associated to the hostname given or raise an error if it is not found"""
@@ -75,14 +80,20 @@ class DockerEngineConnector:
         """Start an already created container"""
         return self.get_container_from_name(container_name).start()
 
-    def stop_container(self, container_name: str, timeout: int = 60) -> None:
+    def restart_container(self, container_name: str) -> None:
+        """Restart an already created container"""
+        return self.get_container_from_name(container_name).restart(timeout=self.timeout)
+
+    def stop_container(self, container_name: str) -> None:
         """Stop the container without removing it"""
-        return self.get_container_from_name(container_name).stop(timeout=timeout)
+        return self.get_container_from_name(container_name).stop(timeout=self.timeout)
 
     def create_network(self, network_options: DockerNetworkOptions) -> str:
         """Create a docker network"""
         return self.client.networks.create(**network_options.model_dump(mode="json", exclude_unset=True)).name
 
-    def remove_network(self, network_name: str) -> None:
+    def remove_network(self, network_name: str, allow_failure: bool = True) -> None:
         """Remove a Docker network and return its name"""
-        return self.get_network_from_name(network_name).remove()
+        network = self.get_network_from_name(network_name, allow_failure=allow_failure)
+        if network:
+            network.remove()
