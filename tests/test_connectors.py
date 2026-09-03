@@ -1,11 +1,12 @@
 """Unit tests for AuthentikConnector and DockerEngineConnector.
 
-Everything external is mocked: docker.from_env() and every authentik_client
-Api class are patched at their import site. No real Docker daemon, no real
-Authentik server, no network calls.
+Everything external is mocked: docker.from_env() and requests.request (the
+HTTP boundary used by generic_api_client) are patched at their import site.
+No real Docker daemon, no real Authentik server, no network calls.
 """
 
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from docker.errors import NotFound
@@ -19,83 +20,115 @@ from openstoreplugin.models.smarthost.authentik_configuration import AuthentikCo
 # AuthentikConnector
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _api_response(status_code=200, body=None):
+    res = MagicMock()
+    res.status_code = status_code
+    res.headers = {}
+    res.cookies = {}
+    res.json.return_value = body or {}
+    return res
+
+
 @pytest.fixture
 def authentik_connector():
-    with patch("openstoreplugin.connectors.authentik_connector.ApiClient"):
-        yield AuthentikConnector(AuthentikConfiguration(host="https://auth.example.com"))
+    yield AuthentikConnector(
+        AuthentikConfiguration(host="https://auth.example.com", access_token="test-token")
+    )
 
 
-def test_get_default_provider_flows_raises_when_not_enough_results(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.FlowsApi") as mock_flows_api:
-        api = mock_flows_api.return_value
-        result = MagicMock()
-        result.pagination.count = 1  # need 3 (DefaultProviderFlows has 3 fields)
-        api.flows_instances_list.return_value = result
-
-        with pytest.raises(ValueError, match="Expected 3 default flows"):
-            authentik_connector.get_default_provider_flows()
+@pytest.fixture
+def mock_requests():
+    with patch("generic_api_client.api_connector_interface.requests_request") as mock_request:
+        yield mock_request
 
 
-def test_get_scope_mappings_returns_pks_in_order(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.PropertymappingsApi") as mock_api_cls:
-        api = mock_api_cls.return_value
+def test_get_default_provider_flows_raises_when_not_enough_results(authentik_connector, mock_requests):
+    mock_requests.return_value = _api_response(
+        body={"results": [{"pk": "00000000-0000-0000-0000-000000000001", "slug": "s", "name": "n"}]}
+    )
 
-        def _list_by_scope(scope_name):
-            fake = MagicMock()
-            fake.results = [MagicMock(pk=f"pk-{scope_name}")]
-            return fake
+    with pytest.raises(ValueError, match="Expected 3 default flows"):
+        authentik_connector.get_default_provider_flows()
 
-        api.propertymappings_provider_scope_list.side_effect = (
-            lambda scope_name: _list_by_scope(scope_name)
+
+def test_get_scope_mappings_returns_pks_in_order(authentik_connector, mock_requests):
+    def _response(**kwargs):
+        scope_name = dict(kwargs["params"])["scope_name"]
+        return _api_response(
+            body={
+                "results": [
+                    {
+                        "pk": "00000000-0000-0000-0000-000000000001",
+                        "name": scope_name,
+                        "expression": "e",
+                        "scope_name": scope_name,
+                    }
+                ]
+            }
         )
 
-        result = authentik_connector.get_scope_mappings(["openid", "email"])
-        assert result == ["pk-openid", "pk-email"]
+    mock_requests.side_effect = lambda **kwargs: _response(**kwargs)
+
+    result = authentik_connector.get_scope_mappings(["openid", "email"])
+    assert result == [UUID("00000000-0000-0000-0000-000000000001")] * 2
 
 
-def test_get_or_create_scope_mapping_returns_existing_pk(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.PropertymappingsApi") as mock_api_cls:
-        api = mock_api_cls.return_value
-        existing = MagicMock()
-        existing.pk = "existing-pk"
-        api.propertymappings_provider_scope_list.return_value.results = [existing]
+def test_get_or_create_scope_mapping_returns_existing_pk(authentik_connector, mock_requests):
+    mock_requests.return_value = _api_response(
+        body={
+            "results": [
+                {
+                    "pk": "00000000-0000-0000-0000-000000000002",
+                    "name": "admins-is-admin-mapping",
+                    "expression": "return {}",
+                    "scope_name": "is_admin",
+                }
+            ]
+        }
+    )
 
-        pk = authentik_connector.get_or_create_scope_mapping(
-            name="admins-is-admin-mapping", scope_name="is_admin", expression="return {}"
-        )
+    pk = authentik_connector.get_or_create_scope_mapping(
+        name="admins-is-admin-mapping", scope_name="is_admin", expression="return {}"
+    )
 
-        assert pk == "existing-pk"
-        api.propertymappings_provider_scope_create.assert_not_called()
-
-
-def test_get_or_create_scope_mapping_creates_when_missing(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.PropertymappingsApi") as mock_api_cls:
-        api = mock_api_cls.return_value
-        api.propertymappings_provider_scope_list.return_value.results = []
-        created = MagicMock()
-        created.pk = "new-pk"
-        api.propertymappings_provider_scope_create.return_value = created
-
-        pk = authentik_connector.get_or_create_scope_mapping(
-            name="admins-is-admin-mapping", scope_name="is_admin", expression="return {}"
-        )
-
-        assert pk == "new-pk"
-        api.propertymappings_provider_scope_create.assert_called_once()
+    assert pk == UUID("00000000-0000-0000-0000-000000000002")
+    assert mock_requests.call_count == 1
 
 
-def test_delete_application_calls_core_api(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.CoreApi") as mock_api_cls:
-        api = mock_api_cls.return_value
-        authentik_connector.delete_application("my-app")
-        api.core_applications_destroy.assert_called_once_with("my-app")
+def test_get_or_create_scope_mapping_creates_when_missing(authentik_connector, mock_requests):
+    mock_requests.side_effect = [
+        _api_response(body={"results": []}),
+        _api_response(
+            status_code=201,
+            body={
+                "pk": "00000000-0000-0000-0000-000000000003",
+                "name": "admins-is-admin-mapping",
+                "expression": "return {}",
+                "scope_name": "is_admin",
+            },
+        ),
+    ]
+
+    pk = authentik_connector.get_or_create_scope_mapping(
+        name="admins-is-admin-mapping", scope_name="is_admin", expression="return {}"
+    )
+
+    assert pk == UUID("00000000-0000-0000-0000-000000000003")
+    assert mock_requests.call_count == 2
 
 
-def test_delete_provider_calls_providers_api(authentik_connector):
-    with patch("openstoreplugin.connectors.authentik_connector.ProvidersApi") as mock_api_cls:
-        api = mock_api_cls.return_value
-        authentik_connector.delete_provider(42)
-        api.providers_oauth2_destroy.assert_called_once_with(42)
+def test_delete_application_calls_core_api(authentik_connector, mock_requests):
+    mock_requests.return_value = _api_response(status_code=204)
+    authentik_connector.delete_application("my-app")
+    called_url = mock_requests.call_args.kwargs["url"]
+    assert called_url.endswith("/core/applications/my-app/")
+
+
+def test_delete_provider_calls_providers_api(authentik_connector, mock_requests):
+    mock_requests.return_value = _api_response(status_code=204)
+    authentik_connector.delete_provider(42)
+    called_url = mock_requests.call_args.kwargs["url"]
+    assert called_url.endswith("/providers/oauth2/42/")
 
 
 # ═══════════════════════════════════════════════════════════════════════════

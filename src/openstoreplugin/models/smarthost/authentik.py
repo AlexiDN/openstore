@@ -1,8 +1,8 @@
 from typing import Self
 
-from authentik_client import ApplicationRequest, OAuth2ProviderRequest
 from pydantic import BaseModel, model_validator, Field
 
+from openstoreplugin.api.authentik.models import ApplicationRequest, OAuth2ProviderRequest
 from openstoreplugin.models.base_model import BaseConfig
 from uuid import UUID
 

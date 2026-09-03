@@ -1,12 +1,8 @@
-from pydantic import BaseModel
-
-from authentik_client import Configuration as _AuthentikConfiguration
+from pydantic import BaseModel, Field
 
 
-class AuthentikConfiguration(_AuthentikConfiguration, BaseModel, arbitrary_types_allowed=True):
-    """Pydantic-compatible wrapper around ``authentik_client.Configuration``.
+class AuthentikConfiguration(BaseModel):
+    """Connection details for an Authentik instance."""
 
-    This subclass merges the SDK's plain ``Configuration`` with pydantic's
-    ``BaseModel`` so it can be declared as a model field without requiring
-    ``arbitrary_types_allowed=True`` on the parent model.
-    """
+    host: str = Field(description="Base URL of the Authentik instance (example: https://auth.test.com)")
+    access_token: str | None = Field(None, description="API token used to authenticate against Authentik")

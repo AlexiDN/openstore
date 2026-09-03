@@ -1,0 +1,13 @@
+{
+    "general_options": {
+        "endpoint": "/propertymappings/provider/scope/",
+        "method": "POST",
+        "body": {{ {
+            "name": name,
+            "expression": expression,
+            "scope_name": scope_name,
+            "managed": managed,
+            "description": description,
+        } | tojson }}
+    }
+}
