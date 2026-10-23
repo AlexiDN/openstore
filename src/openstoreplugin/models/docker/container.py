@@ -263,8 +263,12 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
 
     def to_docker(self, api_version: str) -> dict[str, Any]:
         """Dump the model to be compatible with docker client.containers.run() command
-        Excludes the user-supplied `cpus` field because Docker expects `cpu_quota` instead.
+        Excludes the user-supplied `cpus` field because Docker expects `cpu_quota` instead,
+        and the templating fields inherited from BaseConfig (secrets included), which docker-py doesn't know.
         """
         return super().model_dump(
-            mode="json", exclude_unset=True, context={"api_version": api_version}, exclude={"cpus"}
+            mode="json",
+            exclude_unset=True,
+            context={"api_version": api_version},
+            exclude={"cpus", "model_variables", "declared_variables", "secrets"},
         )

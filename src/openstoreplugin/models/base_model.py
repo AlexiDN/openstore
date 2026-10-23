@@ -1,8 +1,9 @@
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator, model_validator
 
 from openstoreplugin.jinja_renderer import (
+    SECRETS_NAMESPACE,
     has_jinja,
     interpolate_value,
     render_dump,
@@ -31,6 +32,22 @@ class BaseConfig(BaseModel):
         "whose template only references declared-but-not-yet-set keys is accepted as a raw "
         "template at construction; referencing a key that is neither set nor declared raises.",
     )
+    secrets: dict[str, Any] = Field(
+        default={},
+        description="Secret values, shared like model_variables but read in templates as "
+        "'{{ secrets.KEY }}'. Kept out of config so a secret is always recognizable where it is used.",
+    )
+
+    @field_validator("model_variables")
+    @classmethod
+    def _reserve_secrets_key(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """``secrets`` is the namespace of the secrets in templates: a variable
+        with that name would shadow it (``{{ secrets.X }}`` would read the variable).
+        """
+        if SECRETS_NAMESPACE in value:
+            msg = f"'{SECRETS_NAMESPACE}' is reserved for the secrets namespace and cannot be a model variable."
+            raise ValueError(msg)
+        return value
 
     # Fields that must never be interpolated even when _config is set.
     # Subclasses may override (e.g. DockerVolume gates its `content` field
@@ -174,6 +191,9 @@ class BaseConfig(BaseModel):
         the now-resolved value does not satisfy the field's own constraints
         (pattern, type, ...).
         """
+        if key == SECRETS_NAMESPACE:
+            msg = f"'{SECRETS_NAMESPACE}' is reserved for the secrets namespace and cannot be a model variable."
+            raise ValueError(msg)
         self.model_variables[key] = value
         self._propagate_model_variables()
         self._revalidate_deferred_fields()
@@ -223,6 +243,15 @@ class BaseConfig(BaseModel):
         self._store_config = store_config
         # model_variables are top priority then parent ones then store ones
         merged = {**store_config, **parent_config, **self.model_variables}
+        # Same priority for secrets, kept under their own namespace in the context.
+        # Only added when non-empty: a non-empty _config switches interpolation on.
+        secrets = {
+            **store_config.get(SECRETS_NAMESPACE, {}),
+            **parent_config.get(SECRETS_NAMESPACE, {}),
+            **self.secrets,
+        }
+        if secrets:
+            merged[SECRETS_NAMESPACE] = secrets
         self._config = resolve_fixed_point(merged, strict=bool(store_config))
         # propagate to model fields
         for attr in vars(self).values():

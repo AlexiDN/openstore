@@ -4,6 +4,8 @@ include:
   - remote: "https://gitlab.com/to-be-continuous/python/-/raw/7.14/templates/gitlab-ci-python.yml"
 
 variables:
+  # python:3-slim now resolves to 3.15, which has no pydantic-core wheel (and no C compiler to build it)
+  PYTHON_IMAGE: "python:3.12-slim"
   PYTHON_PACKAGE_ENABLED: "true"
   PYTHON_PUBLISH_ENABLED: "true"
   PYTEST_ENABLED: "true"

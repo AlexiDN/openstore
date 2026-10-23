@@ -7,6 +7,7 @@
 ## Features
 
 - **`BaseConfig` — Config model with Jinja2 interpolation** — Pydantic models whose string fields are automatically resolved against a shared config dictionary. Supports chained variables, nested access, inheritance, strict/lenient modes, and per-field opt-out.
+- **Variables and secrets, scoped per model** — every `BaseConfig` (root and nested) has `model_variables` (read as `{{ config.KEY }}`), `declared_variables` (names a template may reference before they have a value) and `secrets` (read as `{{ secrets.KEY }}`, a separate namespace). A value set on a model propagates to its nested models; priority is own > parent > store, and siblings never see each other's values. `DockerContainerOptions.to_docker()` drops all three before calling docker-py.
 - **`@task()` decorator** — Declare typed, documented tasks on your controller. Tasks are auto-discovered and validated against the method signature at runtime.
 - **`ControllerPlugin` base class** — Ready-to-extend controller with `install` / `uninstall` lifecycle, idempotent Authentik provider & application creation, Docker deployment orchestration, and bind-mount management.
 - **`ControllerHooks`** — Callback interface (`save_config`) letting `ControllerPlugin` persist configuration changes back into the store, passed in at construction.
