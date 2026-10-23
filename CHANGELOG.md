@@ -4,6 +4,9 @@
 
 ### Added
 
+- **`secrets` is a reserved key of `model_variables`** — a variable with that name would shadow the secrets namespace (`{{ secrets.X }}` would read the variable when the model has no secrets of its own). Rejected at validation, and by `set_variable()`.
+- **`BaseConfig.secrets`** — secret values kept in their own namespace, read in templates as `{{ secrets.KEY }}` (never `{{ config.KEY }}`) and propagated to nested models with the same priority as `model_variables` (own > parent > store). `DockerContainerOptions.to_docker()` excludes `secrets`, `model_variables` and `declared_variables`.
+- **Field descriptions** on `ApplicationConfiguration` (`version`, `authentik_config`, `docker_configs`, `extra`) and `DockerConfig` (`container_options`, `network_options`), exposed in the JSON schema so UIs can explain each section.
 - **`ControllerHooks`** — Callback interface (`save_config`) letting `ControllerPlugin` reach back into the store (e.g. persist an updated config) without depending on it directly. Required at construction (`ControllerPlugin(application_config, store_config, hooks=...)`).
 - **Idempotent Authentik provisioning** — `create_authentik_dependencies()` now skips recreating the provider/application once `AUTHENTIK_PROVIDER` is already stored in `model_variables`, fills in default authorization/invalidation flows via the new `AuthentikConnector.get_default_provider_flows()`, and stores the created provider back into `model_variables` (readable in templates as `{{ config.AUTHENTIK_PROVIDER.field }}`) before calling `hooks.save_config()`.
 - **`OAuth2ProviderConfig.authorization_flow` / `invalidation_flow`** — optional flow UUIDs; left unset, they're filled from Authentik's default flows at provisioning time.

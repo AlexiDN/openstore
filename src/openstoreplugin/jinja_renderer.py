@@ -18,6 +18,10 @@ from openstoreplugin.errors import InterpolationError
 
 _MAX_RESOLVE_ITERATIONS = 10
 
+# Key under which the secrets live in a config dict. Templates read them as
+# ``{{ secrets.KEY }}`` rather than ``{{ config.KEY }}``, so a secret stays visible as one.
+SECRETS_NAMESPACE = "secrets"
+
 
 class _ModelAttrSandbox(SandboxedEnvironment):
     """Sandbox that also allows read-only attribute access on pydantic models.
@@ -99,7 +103,7 @@ def render(source: str, config: dict[str, Any], strict: bool = True) -> str:
         return source
     template = _compile_template(source)
     try:
-        return template.render(config=config)
+        return template.render(config=config, secrets=config.get(SECRETS_NAMESPACE, {}))
     except TemplateError as err:
         if not strict:
             return source
