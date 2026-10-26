@@ -11,6 +11,7 @@ from openstoreplugin.models.store_config import OpenStoreConfigModel
 from openstoreplugin.models.application_config import ApplicationConfiguration
 from openstoreplugin.enums import TaskResponse, TaskStatus
 from openstoreplugin.connectors import DockerEngineConnector
+from openstoreplugin.errors import TaskArgumentError, TaskNotFoundError
 
 
 class ControllerPlugin:
@@ -36,9 +37,10 @@ class ControllerPlugin:
         self.hooks = hooks
         self.tasks_registry = build_tasks_registry(self)
 
-    def execute_task(self, task: str, **kwargs: dict[str, Any]) -> TaskResponse:
+    def execute_task(self, task: str, /, **kwargs: dict[str, Any]) -> TaskResponse:
         """Execute a task using the tasks mapping of the instance.
-        Return the TaskResponse return by the method called
+        Return the TaskResponse return by the method called.
+        `task` is positional-only so a task argument may itself be named `task`.
         """
         # verify task exist
         if task in self.tasks_registry:
@@ -49,7 +51,7 @@ class ControllerPlugin:
                 if arg not in method_args or not isinstance(value, method_args[arg].type_):
                     msg = f"Arg {arg} does not match any arguments avalaible for task {task}.\
                         Available args: {method_args.keys()}"
-                    raise ValueError(msg)
+                    raise TaskArgumentError(msg)
             # extract method
             method = getattr(self, method_info.name)
             try:
@@ -60,7 +62,7 @@ class ControllerPlugin:
                     details=f"{err.__class__.__name__}:{err}\n {format_exc()}",
                 )
         msg = f"Task {task} does not exist."
-        raise RuntimeError(msg)
+        raise TaskNotFoundError(msg)
 
     def get_tasks(self) -> dict[str, ControllerTask]:
         """Return all the tasks available for the application"""

@@ -15,6 +15,7 @@ from openstoreplugin.api.authentik.models import OAuth2Provider
 
 from openstoreplugin.controller_plugin import ControllerPlugin
 from openstoreplugin.enums import TaskResponse, TaskStatus
+from openstoreplugin.errors import TaskArgumentError
 from openstoreplugin.models.controller_task import ControllerMethod, ControllerTask, MethodArg
 from tests.wordpress_deploy.store_config import STORE_CONFIG
 from tests.wordpress_deploy.wordpress_config import WORDPRESS_CONFIG
@@ -92,8 +93,30 @@ def test_execute_task_wrong_type_raises(mocks):
             ),
         )
     }
-    with pytest.raises(ValueError, match="does not match any arguments"):
+    with pytest.raises(TaskArgumentError, match="does not match any arguments"):
         plugin.execute_task("Install", time_to_start="not-an-int")
+
+
+def test_execute_task_accepts_an_argument_named_task(mocks):
+    plugin = _make_plugin()
+    received = {}
+
+    def fake_method(task):
+        received["task"] = task
+
+    plugin.tasks_registry = {
+        "Install": ControllerTask(
+            name="Install",
+            description="",
+            controller_method=ControllerMethod(
+                name="fake_method",
+                args=[MethodArg(name="task", type=str, description="d", default_value="x")],
+            ),
+        )
+    }
+    plugin.fake_method = fake_method
+    assert plugin.execute_task("Install", task="value").status == TaskStatus.SUCCESS
+    assert received == {"task": "value"}
 
 
 def test_execute_task_success_calls_method_and_returns_response(mocks):
