@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-02
+
 ### Added
 
 - **`secrets` is a reserved key of `model_variables`** — a variable with that name would shadow the secrets namespace (`{{ secrets.X }}` would read the variable when the model has no secrets of its own). Rejected at validation, and by `set_variable()`.
