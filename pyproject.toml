@@ -8,7 +8,7 @@ readme = "README.md"
 description = "A library to base your controller plugins for Open Store"
 authors = [{name="Alexi Desvignes Nouvel"}]
 keywords = [ "open", "openstore","store","openstoreplugin","plugin" ]
-requires-python=">=3.10,<4.0"
+requires-python=">=3.11,<4.0"
 dynamic=["dependencies"]
 
 [project.urls]

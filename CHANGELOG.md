@@ -22,10 +22,12 @@
 
 - **`AuthentikConnector`** — appends `/api/v3` to the configured host and deep-copies the incoming configuration instead of mutating the caller's instance.
 - **`jinja_renderer._render_value`** — dict keys are now interpolated too; child `BaseConfig` models resolve their own `model_variables` by reading `_config` off `__pydantic_private__` instead of the instance `__dict__`.
+- **Enums are `StrEnum`** (`TaskStatus`, the Authentik enums): `str()` and f-strings now give the value (`success`) instead of `TaskStatus.success`.
 
 ### Breaking
 
 - **`ControllerPlugin.__init__`** now requires a `hooks: ControllerHooks` argument.
+- **Python >=3.11 required** (was >=3.10): `dnspython` 2.9 (fixes CVE-2026-114605) dropped 3.10.
 
 ## [0.1.0] - 2026-08
 

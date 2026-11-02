@@ -1,12 +1,12 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class ClientTypeEnum(str, Enum):
+class ClientTypeEnum(StrEnum):
     CONFIDENTIAL = "confidential"
     PUBLIC = "public"
 
 
-class GrantTypesEnum(str, Enum):
+class GrantTypesEnum(StrEnum):
     AUTHORIZATION_CODE = "authorization_code"
     IMPLICIT = "implicit"
     HYBRID = "hybrid"
@@ -16,7 +16,7 @@ class GrantTypesEnum(str, Enum):
     DEVICE_CODE = "urn:ietf:params:oauth:grant-type:device_code"
 
 
-class SubModeEnum(str, Enum):
+class SubModeEnum(StrEnum):
     HASHED_USER_ID = "hashed_user_id"
     USER_ID = "user_id"
     USER_UUID = "user_uuid"
@@ -25,16 +25,16 @@ class SubModeEnum(str, Enum):
     USER_UPN = "user_upn"
 
 
-class IssuerModeEnum(str, Enum):
+class IssuerModeEnum(StrEnum):
     GLOBAL = "global"
     PER_PROVIDER = "per_provider"
 
 
-class MatchingModeEnum(str, Enum):
+class MatchingModeEnum(StrEnum):
     STRICT = "strict"
     REGEX = "regex"
 
 
-class RedirectURITypeEnum(str, Enum):
+class RedirectURITypeEnum(StrEnum):
     AUTHORIZATION = "authorization"
     LOGOUT = "logout"
