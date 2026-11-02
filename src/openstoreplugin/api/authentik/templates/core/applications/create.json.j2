@@ -1,0 +1,18 @@
+{
+    "general_options": {
+        "endpoint": "/core/applications/",
+        "method": "POST",
+        "body": {{ {
+            "name": name,
+            "slug": slug,
+            "provider": provider,
+            "open_in_new_tab": open_in_new_tab,
+            "meta_launch_url": meta_launch_url,
+            "meta_icon": meta_icon,
+            "meta_description": meta_description,
+            "meta_publisher": meta_publisher,
+            "group": group,
+            "meta_hide": meta_hide,
+        } | tojson }}
+    }
+}

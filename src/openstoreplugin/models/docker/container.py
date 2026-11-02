@@ -239,9 +239,11 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
     def serialize_networking_config(
         networking_config: dict[str, EndpointConfiguration] | None,
         info: FieldSerializationInfo,
-    ) -> EndpointConfig | None:  # Optional[dict[str, EndpointConfiguration]]:
+    ) -> dict[str, Any] | None:
         """Serialize networking_config"""
-        if networking_config and isinstance(info.context, dict) and info.context.get("api_version"):
+        if not networking_config:
+            return None
+        if isinstance(info.context, dict) and info.context.get("api_version"):
             api_version = info.context.get("api_version", "no_version")
             return {key: value.to_docker(api_version) for key, value in networking_config.items()}
         return {key: value.model_dump(**info.__dict__) for key, value in networking_config.items()}
@@ -253,14 +255,20 @@ class DockerContainerOptions(BaseConfig, arbitrary_types_allowed=True):
         info: FieldSerializationInfo,
     ) -> list[str] | None:
         """Serialize volumes"""
-        if volumes and isinstance(info.context, dict) and info.context.get("api_version"):
+        if not volumes:
+            return None
+        if isinstance(info.context, dict) and info.context.get("api_version"):
             return [volume.to_docker() for volume in volumes]
         return [volume.model_dump(**info.__dict__) for volume in volumes]
 
     def to_docker(self, api_version: str) -> dict[str, Any]:
         """Dump the model to be compatible with docker client.containers.run() command
-        Excludes the user-supplied `cpus` field because Docker expects `cpu_quota` instead.
+        Excludes the user-supplied `cpus` field because Docker expects `cpu_quota` instead,
+        and the templating fields inherited from BaseConfig (secrets included), which docker-py doesn't know.
         """
         return super().model_dump(
-            mode="json", exclude_unset=True, context={"api_version": api_version}, exclude={"cpus"}
+            mode="json",
+            exclude_unset=True,
+            context={"api_version": api_version},
+            exclude={"cpus", "model_variables", "declared_variables", "secrets"},
         )

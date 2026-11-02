@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 from unittest.mock import MagicMock, patch
 
-from authentik_client import OAuth2Provider
+from openstoreplugin.api.authentik.models import OAuth2Provider
 
 from openstoreplugin.controller_plugin import ControllerPlugin
 from openstoreplugin.enums import TaskStatus

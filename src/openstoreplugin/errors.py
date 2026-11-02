@@ -11,6 +11,14 @@ class OpenStoreError(Exception):
     """Base for all OpenStore custom exceptions."""
 
 
+class TaskNotFoundError(OpenStoreError, RuntimeError):
+    """No task with this name on the ControllerPlugin (RuntimeError kept for existing callers)."""
+
+
+class TaskArgumentError(OpenStoreError, ValueError):
+    """A task was called with an unknown argument name or a value of the wrong type."""
+
+
 class InterpolationError(OpenStoreError, ValueError):
     """Raised when a Jinja template cannot be fully rendered (missing key / syntax error).
 

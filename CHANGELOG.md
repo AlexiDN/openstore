@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-02
+
 ### Added
 
+- **`secrets` is a reserved key of `model_variables`** — a variable with that name would shadow the secrets namespace (`{{ secrets.X }}` would read the variable when the model has no secrets of its own). Rejected at validation, and by `set_variable()`.
+- **`BaseConfig.secrets`** — secret values kept in their own namespace, read in templates as `{{ secrets.KEY }}` (never `{{ config.KEY }}`) and propagated to nested models with the same priority as `model_variables` (own > parent > store). `DockerContainerOptions.to_docker()` excludes `secrets`, `model_variables` and `declared_variables`.
+- **Field descriptions** on `ApplicationConfiguration` (`version`, `authentik_config`, `docker_configs`, `extra`) and `DockerConfig` (`container_options`, `network_options`), exposed in the JSON schema so UIs can explain each section.
 - **`ControllerHooks`** — Callback interface (`save_config`) letting `ControllerPlugin` reach back into the store (e.g. persist an updated config) without depending on it directly. Required at construction (`ControllerPlugin(application_config, store_config, hooks=...)`).
 - **Idempotent Authentik provisioning** — `create_authentik_dependencies()` now skips recreating the provider/application once `AUTHENTIK_PROVIDER` is already stored in `model_variables`, fills in default authorization/invalidation flows via the new `AuthentikConnector.get_default_provider_flows()`, and stores the created provider back into `model_variables` (readable in templates as `{{ config.AUTHENTIK_PROVIDER.field }}`) before calling `hooks.save_config()`.
 - **`OAuth2ProviderConfig.authorization_flow` / `invalidation_flow`** — optional flow UUIDs; left unset, they're filled from Authentik's default flows at provisioning time.
@@ -17,10 +22,12 @@
 
 - **`AuthentikConnector`** — appends `/api/v3` to the configured host and deep-copies the incoming configuration instead of mutating the caller's instance.
 - **`jinja_renderer._render_value`** — dict keys are now interpolated too; child `BaseConfig` models resolve their own `model_variables` by reading `_config` off `__pydantic_private__` instead of the instance `__dict__`.
+- **Enums are `StrEnum`** (`TaskStatus`, the Authentik enums): `str()` and f-strings now give the value (`success`) instead of `TaskStatus.success`.
 
 ### Breaking
 
 - **`ControllerPlugin.__init__`** now requires a `hooks: ControllerHooks` argument.
+- **Python >=3.11 required** (was >=3.10): `dnspython` 2.9 (fixes CVE-2026-114605) dropped 3.10.
 
 ## [0.1.0] - 2026-08
 
